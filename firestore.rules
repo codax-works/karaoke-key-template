@@ -1,0 +1,44 @@
+rules_version = '2';
+
+// Replace YOUR_OWNER_UID with the UID that is allowed to read and write
+// your song data. The local analyzer uses the Firebase Admin SDK and
+// bypasses these rules.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner() {
+      return request.auth != null && request.auth.uid == 'YOUR_OWNER_UID';
+    }
+
+    function isValidAnalysisRequest() {
+      let data = request.resource.data;
+      return request.auth != null
+        && data.keys().hasOnly([
+          'id', 'songId', 'title', 'artist', 'vocalType', 'youtubeUrl',
+          'source', 'status', 'resultRange', 'error', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 200
+        && data.artist is string
+        && data.artist.size() <= 200
+        && data.vocalType in ['auto', 'human', 'vocaloid']
+        && data.source in ['app', 'external']
+        && data.status == 'pending'
+        && data.resultRange == null
+        && data.error == null;
+    }
+
+    match /appData/karaoke {
+      allow read, write: if isOwner();
+    }
+
+    match /analysis_requests/{requestId} {
+      allow create: if isValidAnalysisRequest();
+      allow read, update, delete: if isOwner();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
