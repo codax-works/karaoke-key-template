@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>カラオケキー管理</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- Firebase SDK (Compat Version) -->
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen pb-20 font-sans selection:bg-indigo-500 selection:text-white">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-slate-900/90 backdrop-blur-md border-b border-slate-800 px-2 sm:px-4 py-3">
+    <div class="max-w-md mx-auto flex items-center justify-between gap-1">
+      <h1 class="text-lg font-black tracking-wider text-white flex items-center gap-1.5 cursor-pointer flex-shrink-0" data-action="navigate-list">
+        <i class="fa-solid fa-microphone-lines text-indigo-400"></i>
+        <span class="hidden min-[360px]:inline">KARAOKE</span>
+      </h1>
+
+      <!-- Main Action Buttons -->
+      <div class="flex items-center gap-1">
+        <button data-action="open-vocal-range" class="whitespace-nowrap px-1.5 sm:px-2 py-1.5 rounded-xl bg-emerald-50 text-emerald-900 hover:bg-emerald-100 border border-emerald-300 text-[11px] font-bold flex items-center gap-1 active:scale-95 transition-all shadow-sm">
+          <i class="fa-solid fa-chart-simple text-emerald-800 text-xs"></i>
+          <span>音域</span>
+        </button>
+        <button data-action="open-gacha" class="whitespace-nowrap px-1.5 sm:px-2 py-1.5 rounded-xl bg-indigo-50 text-indigo-900 hover:bg-indigo-100 border border-indigo-300 text-[11px] font-bold flex items-center gap-1 active:scale-95 transition-all shadow-sm">
+          <i class="fa-solid fa-dice text-indigo-800 text-xs"></i>
+          <span>曲ガチャ</span>
+        </button>
+        <button data-action="open-add-form" class="whitespace-nowrap px-1.5 sm:px-2 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-500 text-[11px] font-bold flex items-center gap-1 active:scale-95 transition-all shadow-md shadow-indigo-600/30">
+          <i class="fa-solid fa-plus text-xs"></i>
+          <span>曲を追加</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-md mx-auto p-4">
+
+    <!-- View: List -->
+    <section id="view-list" class="space-y-3.5">
+      <div class="flex items-start justify-between gap-3">
+        <p class="text-sm font-medium text-slate-600 leading-relaxed">自分のキー・音域を記録して、歌いやすい曲を見つけましょう。</p>
+        <button type="button" data-action="open-bulk-import" class="shrink-0 min-h-[44px] px-3 rounded-xl bg-white border border-slate-300 text-slate-800 text-xs font-bold shadow-sm"><i class="fa-solid fa-file-import mr-1"></i>インポート</button>
+      </div>
+      <!-- Search Bar -->
+      <div class="relative">
+        <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+        <input type="text" id="search-input" placeholder="🔍 曲名・アーティストを検索"
+               class="w-full pl-10 pr-10 py-2.5 rounded-2xl bg-slate-800 border border-slate-700 text-slate-100 placeholder-slate-400 text-sm focus:outline-none focus:border-indigo-500 transition-colors">
+        <button id="clear-search-btn" data-action="clear-search" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+          <i class="fa-solid fa-circle-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Active Artist Filter -->
+      <div id="artist-filter-banner" class="hidden items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 text-xs">
+        <span class="text-indigo-200 font-bold truncate">アーティスト: <span id="artist-filter-name"></span></span>
+        <button type="button" data-action="clear-artist-filter" class="flex-shrink-0 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold transition-colors active:scale-95">解除</button>
+      </div>
+
+      <!-- Filter & Sort Row -->
+      <div class="flex items-center justify-between gap-2">
+        <button data-action="toggle-index-accordion" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1.5 active:scale-95">
+          <i class="fa-solid fa-filter text-indigo-400"></i>
+          <span>[ 絞り込み ]</span>
+          <span id="active-index-label" class="text-indigo-400 font-extrabold ml-0.5"></span>
+        </button>
+
+        <div class="flex items-center space-x-1.5 text-xs">
+          <span class="text-slate-400">並び順:</span>
+          <select id="sort-select" class="bg-slate-800 border border-slate-700 text-slate-200 py-1.5 px-2 rounded-xl focus:outline-none font-bold">
+            <option value="title">曲名順 ▼</option>
+            <option value="artist">アーティスト順 ▼</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Filter Accordion Container -->
+      <div id="index-accordion" class="hidden bg-slate-800/95 border border-slate-700 rounded-2xl p-3.5 space-y-3.5 text-center shadow-lg">
+        <div id="filter-summary" class="hidden text-left text-xs font-bold text-indigo-800 bg-indigo-50 rounded-xl px-3 py-2" aria-live="polite"></div>
+        
+        <!-- Status Filter -->
+        <div class="space-y-1 text-left">
+          <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">歌唱状態（複数選択可）</span>
+          <div class="flex gap-2">
+            <button id="btn-status-verified" data-action="toggle-status-filter" data-status="verified" class="flex-1 py-1.5 rounded-xl bg-slate-700 border border-slate-600 text-xs font-bold transition-all text-slate-300">⭕️ 歌える</button>
+            <button id="btn-status-uncertain" data-action="toggle-status-filter" data-status="uncertain" class="flex-1 py-1.5 rounded-xl bg-slate-700 border border-slate-600 text-xs font-bold transition-all text-slate-300">△ 微妙</button>
+            <button id="btn-status-guess" data-action="toggle-status-filter" data-status="guess" class="flex-1 py-1.5 rounded-xl bg-slate-700 border border-slate-600 text-xs font-bold transition-all text-slate-300">? 分からん</button>
+          </div>
+        </div>
+
+        <!-- Special State Filter -->
+        <div class="space-y-1 text-left">
+          <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">タグ指定</span>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-filter-want" data-action="toggle-want-filter" class="py-1.5 px-3 rounded-xl bg-slate-700 border border-slate-600 text-xs font-bold transition-all text-slate-300 flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-bookmark text-amber-400"></i> 後で歌う
+            </button>
+            <button id="btn-filter-findkey" data-action="toggle-findkey-filter" class="py-1.5 px-3 rounded-xl bg-slate-700 border border-slate-600 text-xs font-bold transition-all text-slate-300 flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-key text-indigo-400"></i> キーを探す
+            </button>
+          </div>
+        </div>
+
+        <!-- Gojūon Filter -->
+        <details class="space-y-1.5 text-left" open>
+          <summary class="cursor-pointer min-h-[44px] flex items-center text-[11px] font-bold text-slate-600">五十音で絞り込む <span class="ml-1 text-slate-500">（曲名・アーティスト）</span></summary>
+        <div class="space-y-1.5 text-left">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">五十音（複数選択可）</span>
+            <!-- Target Switcher -->
+            <div class="flex rounded-lg bg-slate-900 p-0.5 border border-slate-700 text-[10px] font-bold">
+              <button id="idx-mode-title" data-action="set-index-type" data-index-type="title" class="px-2 py-0.5 rounded bg-indigo-600 text-white transition-all">曲名</button>
+              <button id="idx-mode-artist" data-action="set-index-type" data-index-type="artist" class="px-2 py-0.5 rounded text-slate-400 hover:text-white transition-all">アーティスト</button>
+            </div>
+          </div>
+
+          <!-- Gojūon Grid -->
+          <div class="grid grid-cols-5 gap-1.5 text-xs font-bold">
+            <button id="gyou-btn-あ" data-action="toggle-gyou-filter" data-gyou="あ" class="gyou-btn py-1.5 bg-slate-700/80 border border-slate-600/50 hover:bg-indigo-600 rounded-xl transition-all">あ</button>
+            <button id="gyou-btn-か" data-action="toggle-gyou-filter" data-gyou="か" class="gyou-btn py-1.5 bg-slate-700/80 border border-slate-600/50 hover:bg-indigo-600 rounded-xl transition-all">か</button>
+            <button id="gyou-btn-さ" data-action="toggle-gyou-filter" data-gyou="さ" class="gyou-btn py-1.5 bg-slate-700/80 border border-slate-600/50 hover:bg-indigo-600 rounded-xl transition-all">さ</button>
+            <button id="gyou-btn-た" data-action="toggle-gyou-filter" data-gyou="た" class="gyou-btn py-1.5 bg-slate-700/80 border border-slate-600/50 hover:bg-indigo-600 rounded-xl transition-all">た</button>
+            <button id="gyou-btn-な" data-action="toggle-gyou-filter" data-gyou="な" class="gyou-btn py-1.5 bg-slate-700/80 border border-slate-600/50 hover:bg-indigo-600 rounded-xl transition-all">な</button>
+            <button id="gyou-btn-は" data-action="toggle-gyou-filter" data-gyou="は" class="gyou-btn py-1.5 bg-slate-700/80 border border-slate-600/50 hover:bg-indigo-600 rounded-xl transition-all">は</button>
+            <button id="gyou-btn-ま" data-action="toggle-gyou-filter" data-gyou="ま" class="gyou-btn py-1.5 bg-slate-700/80 border border-slate-600/50 hover:bg-indigo-600 rounded-xl transition-all">ま</button>
+            <button id="gyou-btn-や" data-action="toggle-gyou-filter" data-gyou="や" class="gyou-btn py-1.5 bg-slate-700/80 border border-slate-600/50 hover:bg-indigo-600 rounded-xl transition-all">や</button>
+            <button id="gyou-btn-ら" data-action="toggle-gyou-filter" data-gyou="ら" class="gyou-btn py-1.5 bg-slate-700/80 border border-slate-600/50 hover:bg-indigo-600 rounded-xl transition-all">ら</button>
+            <button id="gyou-btn-わ" data-action="toggle-gyou-filter" data-gyou="わ" class="gyou-btn py-1.5 bg-slate-700/80 border border-slate-600/50 hover:bg-indigo-600 rounded-xl transition-all">わ</button>
+            <button id="gyou-btn-他" data-action="toggle-gyou-filter" data-gyou="他" class="gyou-btn py-1.5 bg-slate-700/80 border border-slate-600/50 hover:bg-indigo-600 rounded-xl transition-all text-[10px]">英数・他</button>
+          </div>
+        </div>
+        </details>
+
+        <!-- Separator & Reset Button -->
+        <hr class="border-slate-700 my-1">
+        <div>
+          <button data-action="reset-filters" class="w-full py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition-all shadow">
+            【 条件をクリア / 全て表示 】
+          </button>
+        </div>
+      </div>
+
+      <!-- Count Badge -->
+      <div class="flex items-center justify-between text-xs text-slate-600 px-1 pt-1">
+        <span>登録楽曲</span>
+        <span class="font-bold text-slate-200"><span id="song-count">0</span> 曲</span>
+      </div>
+      <div class="flex flex-wrap gap-x-3 gap-y-1 px-1 text-xs font-semibold text-slate-700" aria-label="歌唱状態の凡例">
+        <span>⭕️ 歌える</span><span>△ 微妙</span><span>? 分からん（未確認）</span>
+      </div>
+
+      <!-- Analysis Queue Container -->
+      <div id="analysis-queue-container"></div>
+
+      <!-- Song Cards Container -->
+      <div id="song-list-container" class="space-y-2.5"></div>
+
+      <!-- Empty State -->
+      <div id="empty-state" class="hidden text-center py-12 text-slate-500 space-y-2">
+        <i class="fa-solid fa-music text-3xl"></i>
+        <p id="empty-state-msg" class="text-sm">該当する曲が見つかりません</p>
+        <div id="empty-state-actions" class="flex flex-wrap justify-center gap-2 pt-2"></div>
+      </div>
+    </section>
+
+    <!-- View: Detail -->
+    <section id="view-detail" class="hidden space-y-5">
+      <div class="flex items-center justify-between">
+        <button data-action="navigate-list" class="text-slate-400 hover:text-white text-sm flex items-center gap-1.5 py-1">
+          <i class="fa-solid fa-arrow-left"></i> 戻る
+        </button>
+        <div class="flex items-center space-x-2">
+          <button data-action="open-edit-form" class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold">
+            <i class="fa-solid fa-pen-to-square"></i> 編集
+          </button>
+        </div>
+      </div>
+
+      <!-- Header Title & Artist & WantToSing Direct Toggle -->
+      <div class="space-y-2 border-b border-slate-800 pb-3">
+        <div class="flex items-start justify-between gap-3">
+          <div class="space-y-1 min-w-0">
+            <h2 id="detail-title" class="text-xl font-bold text-white leading-tight"></h2>
+            <p id="detail-artist" class="text-xs text-indigo-400 font-medium"></p>
+          </div>
+          <button id="detail-want-to-sing-btn" data-action="toggle-detail-want" class="flex-shrink-0 px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all">
+            <i class="fa-solid fa-bookmark"></i>
+            <span>後で歌う</span>
+          </button>
+        </div>
+        <div id="detail-findkey-badge" class="hidden inline-flex items-center gap-1 text-[11px] font-bold text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-lg">
+          <i class="fa-solid fa-key"></i> キーを探す設定中
+        </div>
+      </div>
+
+      <!-- Key Display -->
+      <div class="space-y-2">
+        <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider">キー設定</h3>
+        <div id="detail-keys-container" class="space-y-2"></div>
+      </div>
+
+      <!-- Original Range & Suggestion -->
+      <div class="space-y-2">
+        <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider">音域・推奨キー <span class="font-medium normal-case">（解析＝登録音域を基に計算）</span></h3>
+        <div id="detail-range-container" class="space-y-2"></div>
+      </div>
+
+      <!-- Memo -->
+      <div class="space-y-2">
+        <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider">全体メモ</h3>
+        <div id="detail-memo-wrap" class="hidden p-3.5 bg-slate-800/60 rounded-xl border border-slate-700/60 text-sm text-slate-200"><p id="detail-memo" class="whitespace-pre-wrap leading-relaxed"></p></div>
+        <button id="detail-memo-empty" type="button" data-action="open-edit-selected" class="hidden text-xs text-indigo-300 hover:text-indigo-200">＋ メモを追加</button>
+      </div>
+
+      <div class="pt-2 border-t border-slate-200">
+        <button data-action="confirm-delete" class="min-h-[44px] px-4 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300 text-sm font-bold"><i class="fa-solid fa-trash mr-1"></i>この曲を削除</button>
+      </div>
+
+      <!-- Reference Videos -->
+      <div class="space-y-2">
+        <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider">参考歌唱</h3>
+        <div id="detail-youtube-container" class="space-y-2"></div>
+        <button id="detail-youtube-empty" type="button" data-action="open-edit-selected" class="hidden text-xs text-indigo-300 hover:text-indigo-200">＋ 参考歌唱を追加</button>
+      </div>
+    </section>
+
+    <!-- View: Form -->
+    <section id="view-form" class="hidden space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h2 id="form-header-title" class="font-bold text-lg text-white flex items-center"></h2>
+        <button data-action="cancel-form" class="text-slate-400 hover:text-white text-sm">キャンセル</button>
+      </div>
+
+      <form id="song-form" class="space-y-4">
+        <input type="hidden" id="form-song-id">
+
+        <!-- Title -->
+        <div class="space-y-1">
+          <label class="text-xs font-bold text-slate-700">曲名 <span class="text-rose-700">（必須）</span></label>
+          <input type="text" id="form-title" required placeholder="曲名を入力"
+                 class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-100 text-sm focus:outline-none focus:border-indigo-500">
+        </div>
+
+        <!-- Artist -->
+        <div class="space-y-1">
+          <label class="text-xs font-bold text-slate-700">アーティスト <span class="font-medium text-slate-600">（任意）</span></label>
+          <input type="text" id="form-artist" placeholder="n-buna, DECO*27 など"
+                 class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-100 text-sm focus:outline-none focus:border-indigo-500">
+        </div>
+
+        <!-- 1. 五十音索引の読み設定（折りたたみ式） -->
+        <div class="space-y-1.5 pt-0.5">
+          <button type="button" data-action="toggle-reading-accordion" class="min-h-[44px] text-sm font-bold text-indigo-400 hover:text-indigo-300 flex items-center gap-1 transition-colors">
+            <span id="reading-toggle-label">読みを設定する ▼</span>
+          </button>
+          <p class="text-xs text-slate-700">読みは五十音順の検索・並び替えに使います。</p>
+          <div id="reading-accordion" class="hidden space-y-2.5 p-3 bg-slate-800/80 rounded-xl border border-slate-700">
+            <div class="space-y-1">
+              <label class="text-[11px] font-bold text-slate-300">曲名の読み</label>
+              <input type="text" id="form-title-reading" placeholder="ひらがな・カタカナで入力"
+                     class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 text-xs focus:outline-none focus:border-indigo-500">
+            </div>
+            <div class="space-y-1">
+              <label class="text-[11px] font-bold text-slate-300">アーティストの読み</label>
+              <input type="text" id="form-artist-reading" placeholder="ひらがな・カタカナで入力"
+                     class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 text-xs focus:outline-none focus:border-indigo-500">
+            </div>
+          </div>
+        </div>
+
+        <!-- Keys Dynamic Form -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-bold text-slate-700">キー設定 (<span id="form-keys-count">1</span>) <span class="font-medium text-slate-600">（任意）</span></label>
+            <button type="button" data-action="add-key" class="text-xs text-indigo-400 font-bold hover:underline">
+              ＋ キー設定を追加
+            </button>
+          </div>
+          <div id="form-keys-list" class="space-y-2"></div>
+          <label class="flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-950/40 border border-emerald-700/40 text-xs text-emerald-100">
+            <input type="checkbox" id="form-is-baseline" class="accent-emerald-500">
+            マイ音域の基準に含める
+          </label>
+        </div>
+
+        <div class="space-y-1"><label for="form-score" class="text-xs font-bold text-slate-700">最高得点 <span class="font-medium text-slate-600">（任意）</span></label><input type="number" id="form-score" step="0.01" min="0" max="100" placeholder="89.5" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-100 text-sm focus:outline-none focus:border-indigo-500"></div>
+
+        <!-- Original Range Accordion -->
+        <div class="space-y-1.5 pt-0.5">
+          <button type="button" data-action="toggle-range-accordion" class="text-xs font-bold text-indigo-400 hover:text-indigo-300 flex items-center gap-1 transition-colors">
+            <span id="range-toggle-label">原曲音域を設定する ▼</span>
+          </button>
+          <p class="text-xs text-slate-700"><span title="mid2Gは中音域のソ、hiCは高音域のドを表します。">mid2G・hiCなどは音の高さを示す表記です。</span></p>
+          <div id="range-accordion" class="hidden space-y-2.5 p-3 bg-slate-800/80 rounded-xl border border-slate-700">
+            <div class="grid grid-cols-2 gap-2">
+              <div class="space-y-1">
+                <label class="text-[10px] font-bold text-slate-300">最低音</label>
+                <select id="form-range-low" class="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-[11px] focus:outline-none focus:border-indigo-500"></select>
+              </div>
+              <div class="space-y-1">
+                <label class="text-[10px] font-bold text-slate-300">最高音</label>
+                <select id="form-range-high" class="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-[11px] focus:outline-none focus:border-indigo-500"></select>
+              </div>
+            </div>
+            <label class="flex items-center gap-2 text-[11px] text-slate-200 font-medium">
+              <input type="checkbox" id="form-range-estimated" class="accent-amber-500">
+              推定値として登録する（PC解析など）
+            </label>
+            <p class="text-[10px] text-slate-500">音域が不明な項目は「未設定」のままにしてください。</p>
+          </div>
+        </div>
+
+        <!-- Overall Memo -->
+        <div class="space-y-1">
+          <label class="text-xs font-bold text-slate-300">全体メモ</label>
+          <textarea id="form-memo" rows="3" placeholder="サビは裏声多め、ラスサビ注意など"
+                    class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-100 text-sm focus:outline-none focus:border-indigo-500"></textarea>
+        </div>
+
+        <!-- Video Links Input -->
+        <div class="space-y-2">
+          <label class="text-xs font-bold text-slate-300">参考歌唱 URL (YouTube / ニコニコ)</label>
+          <div class="flex gap-2">
+            <input type="text" inputmode="url" id="form-yt-input" placeholder="URLを入力して下さい"
+                   class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+            <button type="button" data-action="add-video-url" class="px-3.5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold flex-shrink-0 active:scale-95 transition-all">
+              追加
+            </button>
+          </div>
+          <div id="form-yt-list" class="space-y-1.5 pt-1"></div>
+        </div>
+
+        <!-- 5. キーを探す (単一ボタン形式 / 参考歌唱URLの下) -->
+        <div>
+          <button type="button" id="form-findkey-btn" data-action="toggle-form-findkey" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold border transition-all flex items-center justify-center gap-2">
+            <i class="fa-solid fa-key"></i>
+            <span>キーを探す</span>
+          </button>
+          <p class="text-xs text-slate-700">「キーを探す」は一覧で探し中の曲を絞る目印です。入力内容は下のボタンで保存します。</p>
+        </div>
+
+        <!-- Submit Button -->
+        <div class="pt-2">
+          <button type="submit" class="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl shadow-lg active:scale-[0.98] transition-all">
+            保存する
+          </button>
+        </div>
+      </form>
+    </section>
+
+  </main>
+
+  <!-- Gacha Modal -->
+  <div id="gacha-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 w-full max-w-xs text-center space-y-4 shadow-2xl">
+      <p class="text-xs text-slate-700 bg-slate-50 rounded-xl p-2">抽選条件：登録曲すべて・歌唱状態は問わない・同じ曲が続けて出る場合があります。</p>
+      <div id="gacha-icon" class="text-4xl text-amber-400 inline-block py-1">
+        <i class="fa-solid fa-dice font-black"></i>
+      </div>
+      <div class="space-y-1">
+        <span class="text-[11px] font-extrabold text-indigo-400 tracking-wider">🎲 曲ガチャ結果</span>
+        <button type="button" data-action="view-gacha-detail" id="gacha-song-title" class="text-lg font-bold text-indigo-800 leading-tight underline decoration-indigo-300 underline-offset-4">曲の詳細を見る ›</button>
+        <p id="gacha-song-artist" class="text-xs text-indigo-300 font-medium"></p>
+      </div>
+
+      <div id="gacha-keys-display" class="flex flex-wrap justify-center gap-2 py-1"></div>
+
+      <p id="gacha-song-memo" class="text-xs text-slate-300 bg-slate-800/80 p-2.5 rounded-xl border border-slate-700/50 italic whitespace-pre-wrap break-words"></p>
+
+      <div class="space-y-2 pt-2">
+        <button data-action="spin-gacha" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold rounded-xl active:scale-95 transition-all shadow-md shadow-indigo-600/30">
+          もう一度引く
+        </button>
+        <button data-action="view-gacha-detail" class="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-bold rounded-xl border border-slate-700">
+          詳細を見る
+        </button>
+        <button data-action="close-gacha" class="w-full py-1.5 text-xs text-slate-500 hover:text-slate-300">
+          閉じる
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Confirm Modal -->
+  <div id="delete-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 w-full max-w-xs text-center space-y-3">
+      <div class="text-rose-500 text-3xl">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+      </div>
+      <h3 class="font-bold text-white">この楽曲を削除しますか？</h3>
+      <div class="flex gap-2 pt-2">
+        <button data-action="close-delete-modal" class="flex-1 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl border border-slate-700">
+          キャンセル
+        </button>
+        <button data-action="execute-delete" class="flex-1 py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold rounded-xl">
+          削除
+        </button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- Bulk Import Modal -->
+  <div id="bulk-import-modal" class="hidden fixed inset-0 z-[80] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 w-full max-w-lg max-h-[90vh] overflow-y-auto space-y-3 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">JSON一括インポート</h3>
+        <button type="button" data-action="close-bulk-import" class="w-8 h-8 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <p class="text-xs text-slate-400">曲名・最低音・最高音を含むJSON配列を貼り付けてください。</p>
+      <textarea id="bulk-import-json" rows="10" spellcheck="false" placeholder='[{"title":"曲名","low":"mid1G","high":"hiB","octaveDown":false,"isBaseline":true,"estimated":false}]' class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 text-xs font-mono focus:outline-none focus:border-indigo-500"></textarea>
+      <div id="bulk-import-result" class="hidden whitespace-pre-wrap break-words text-xs text-slate-200 bg-slate-800/80 rounded-xl p-3"></div>
+      <button type="button" id="bulk-import-submit" data-action="submit-bulk-import" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold rounded-xl">インポート実行</button>
+    </div>
+  </div>
+
+  <!-- Vocal Range Modal -->
+  <div id="vocal-range-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-md max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800 flex-shrink-0">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-chart-simple text-emerald-400"></i>
+          <h3 class="text-base font-bold text-white">マイ音域</h3>
+        </div>
+        <button type="button" data-action="close-vocal-range" class="w-8 h-8 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div id="vocal-range-content" class="p-4 space-y-4 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- Vocal Analysis Modal -->
+  <div id="vocal-analysis-modal" class="hidden fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-md max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800 flex-shrink-0">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-magnifying-glass-chart text-emerald-400"></i>
+          <h3 class="text-base font-bold text-white">マイ音域 詳細分析</h3>
+        </div>
+        <button type="button" data-action="close-vocal-analysis" class="w-8 h-8 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div id="vocal-analysis-content" class="p-4 space-y-4 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- Song Detail Modal -->
+  <div id="song-detail-modal" class="hidden fixed inset-0 z-[70] bg-slate-950/90 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-md max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800 flex-shrink-0">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-music text-indigo-400"></i>
+          <h3 class="text-base font-bold text-white">楽曲詳細</h3>
+        </div>
+        <button type="button" data-action="close-song-detail-modal" class="w-8 h-8 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div id="song-detail-modal-content" class="p-4 space-y-4 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
