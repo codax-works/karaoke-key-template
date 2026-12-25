@@ -1,0 +1,7 @@
+analyzer
+node_modules
+tests
+.git
+*.wav
+*.mp3
+*.m4a

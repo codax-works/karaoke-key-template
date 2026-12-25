@@ -1,0 +1,29 @@
+# Local secrets and deployment state
+.env
+.env.*
+!.env.example
+.vercel/
+.DS_Store
+node_modules/
+
+# Analyzer environment, credentials, models and generated files
+analyzer/.venv/
+analyzer/serviceAccountKey.json
+serviceAccountKey.json
+analyzer/models/
+analyzer/some_repo/
+analyzer/cache/
+analyzer/tmp/
+analyzer/output/
+**/__pycache__/
+*.pyc
+*.wav
+*.m4a
+*.mp3
+*.flac
+*.npz
+*.ckpt
+*.pt
+*.pth
+*.onnx
+*.log
