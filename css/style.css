@@ -194,3 +194,12 @@ input:focus, textarea:focus, select:focus { border-color: #818cf8 !important; bo
 .my-range-badge.is-fit { background: #ecfdf5; border-color: #6ee7b7; color: #065f46 !important; }
 .my-range-badge.is-near { background: #fffbeb; border-color: #fcd34d; color: #92400e !important; }
 .my-range-badge.is-out { background: #fff1f2; border-color: #fda4af; color: #9f1239 !important; }
+
+/* Keep the title column visible when a song has multiple key settings.
+   The key column is `auto` in the card grid, so two key badges could
+   expand it and squeeze the title/artist column down to zero width. */
+[data-action="open-detail"] { grid-template-columns: minmax(0, 1fr) minmax(0, 62%) !important; }
+[data-action="open-detail"] > div { min-width: 0; }
+[data-action="open-detail"] > div:nth-child(2) { max-width: 100%; }
+[data-action="open-detail"] > div:nth-child(2) > div { max-width: 100%; }
+[data-action="open-detail"] > div:nth-child(2) span { max-width: 100%; flex-wrap: wrap; }
